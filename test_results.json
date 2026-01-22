@@ -1,0 +1,142 @@
+[
+  {
+    "filename": "backside-sample-passport.jpg",
+    "passport": {
+      "success": true,
+      "processing_time": 23558,
+      "confidence": 1.0,
+      "passport_data": {
+        "document_type": "PASSPORT",
+        "document_number": "IMMEDIATE",
+        "surname": null,
+        "given_names": null,
+        "date_of_birth": null,
+        "date_of_issue": null,
+        "date_of_expiry": null,
+        "place_of_birth": null,
+        "nationality": null,
+        "issuing_authority": null,
+        "sex": null
+      },
+      "mrz_found": true
+    },
+    "document": {
+      "success": true,
+      "processing_time": 8560,
+      "confidence": 0.7456,
+      "text_blocks": 45
+    }
+  },
+  {
+    "filename": "harman-front-passport.jpg",
+    "passport": {
+      "success": true,
+      "processing_time": 13087,
+      "confidence": 1.0,
+      "passport_data": {
+        "document_type": "PASSPORT",
+        "document_number": "PINDHARMA",
+        "surname": null,
+        "given_names": null,
+        "date_of_birth": null,
+        "date_of_issue": null,
+        "date_of_expiry": "2024-12-06",
+        "place_of_birth": "JALANDHAR,PUNJAB pe",
+        "nationality": "ity",
+        "issuing_authority": null,
+        "sex": null
+      },
+      "mrz_found": true
+    },
+    "document": {
+      "success": true,
+      "processing_time": 12418,
+      "confidence": 0.8695,
+      "text_blocks": 32
+    }
+  },
+  {
+    "filename": "frontside-sample-passport.jpg",
+    "passport": {
+      "success": true,
+      "processing_time": 10611,
+      "confidence": 1.0,
+      "passport_data": {
+        "document_type": "PASSPORT",
+        "document_number": "222120400",
+        "surname": null,
+        "given_names": null,
+        "date_of_birth": null,
+        "date_of_issue": null,
+        "date_of_expiry": "2011-10-11",
+        "place_of_birth": "GUNDUGOLANU on q a",
+        "nationality": "fei",
+        "issuing_authority": null,
+        "sex": null
+      },
+      "mrz_found": true
+    },
+    "document": {
+      "success": true,
+      "processing_time": 10023,
+      "confidence": 0.7705,
+      "text_blocks": 70
+    }
+  },
+  {
+    "filename": "harman-back-passport.jpg",
+    "passport": {
+      "success": true,
+      "processing_time": 12095,
+      "confidence": 0.9269,
+      "passport_data": {
+        "document_type": "PASSPORT",
+        "document_number": null,
+        "surname": null,
+        "given_names": null,
+        "date_of_birth": null,
+        "date_of_issue": null,
+        "date_of_expiry": null,
+        "place_of_birth": null,
+        "nationality": null,
+        "issuing_authority": null,
+        "sex": null
+      },
+      "mrz_found": false
+    },
+    "document": {
+      "success": true,
+      "processing_time": 11186,
+      "confidence": 0.9269,
+      "text_blocks": 18
+    }
+  },
+  {
+    "filename": "indianpp.jpg",
+    "passport": {
+      "success": true,
+      "processing_time": 10824,
+      "confidence": 1.0,
+      "passport_data": {
+        "document_type": "PASSPORT",
+        "document_number": "\u0391SPECIMEN",
+        "surname": null,
+        "given_names": null,
+        "date_of_birth": null,
+        "date_of_issue": null,
+        "date_of_expiry": "2013-01-01",
+        "place_of_birth": "MUMBAI, MAHARASHTRA GIT ai Rer",
+        "nationality": null,
+        "issuing_authority": null,
+        "sex": null
+      },
+      "mrz_found": true
+    },
+    "document": {
+      "success": true,
+      "processing_time": 9892,
+      "confidence": 0.9115,
+      "text_blocks": 28
+    }
+  }
+]

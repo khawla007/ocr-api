@@ -1,0 +1,346 @@
+version: '3.8'
+
+services:
+  # Enhanced OCR Service with GPU Support
+  ocr-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: enhanced
+    container_name: ocr-service-enhanced
+    restart: unless-stopped
+    ports:
+      - "8002:8002"
+    environment:
+      - OCR_SERVICE_HOST=0.0.0.0
+      - OCR_SERVICE_PORT=8002
+      - OCR_WORKERS=4
+      - ENABLE_GPU=${ENABLE_GPU:-true}
+      - CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0}
+      - GPU_MEMORY_LIMIT=${GPU_MEMORY_LIMIT:-4096}
+      - MODEL_BASE_PATH=/models
+      - CUSTOM_MODELS_PATH=/models/custom
+      - PRETRAINED_MODELS_PATH=/models/pretrained
+      - REDIS_URL=redis://redis:6379
+      - REDIS_DB=0
+      - REDIS_TTL=3600
+      - TESSERACT_PATH=/usr/bin/tesseract
+      - TESSERACT_LANGUAGES=eng,fra,deu,spa
+      - EASYOCR_MODEL_PATH=/models/easyocr
+      - EASYOCR_GPU=${ENABLE_GPU:-true}
+      - EASYOCR_LANGUAGES=en
+      - PADDLE_MODEL_PATH=/models/paddleocr
+      - PADDLE_USE_GPU=${ENABLE_GPU:-true}
+      - PADDLE_LANG=en
+      - MAX_IMAGE_SIZE=4000
+      - QUALITY_THRESHOLD=0.7
+      - DEBUG_MODE=${DEBUG_MODE:-false}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - API_KEY_SECRET=${API_KEY_SECRET:-your-secret-key}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000}
+    volumes:
+      - ./models:/models:ro
+      - ./app:/app
+      - ./logs:/app/logs
+      - ocr_cache:/tmp/ocr_cache
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+        limits:
+          memory: 8G
+          cpus: '4'
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - ocr-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.ocr.rule=Host(`ocr.localhost`)"
+      - "traefik.http.services.ocr.loadbalancer.server.port=8002"
+
+  # Redis for Caching
+  redis:
+    image: redis:7-alpine
+    container_name: ocr-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+      - ./config/redis.conf:/usr/local/etc/redis/redis.conf
+    command: redis-server /usr/local/etc/redis/redis.conf
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '0.5'
+    networks:
+      - ocr-network
+
+  # Nginx Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: ocr-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./config/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./config/ssl:/etc/nginx/ssl:ro
+      - ./logs/nginx:/var/log/nginx
+    depends_on:
+      - ocr-service
+    networks:
+      - ocr-network
+
+  # Prometheus for Metrics
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: ocr-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    networks:
+      - ocr-network
+
+  # Grafana for Visualization
+  grafana:
+    image: grafana/grafana:latest
+    container_name: ocr-grafana
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin123}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_INSTALL_PLUGINS=grafana-clock-panel,grafana-simple-json-datasource
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./config/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./config/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    networks:
+      - ocr-network
+
+  # Elasticsearch for Log Storage
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: ocr-elasticsearch
+    restart: unless-stopped
+    environment:
+      - discovery.type=single-node
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g
+      - xpack.security.enabled=false
+      - xpack.security.enrollment.enabled=false
+    ports:
+      - "9200:9200"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: '1'
+    networks:
+      - ocr-network
+
+  # Kibana for Log Visualization
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.11.0
+    container_name: ocr-kibana
+    restart: unless-stopped
+    ports:
+      - "5601:5601"
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    depends_on:
+      - elasticsearch
+    networks:
+      - ocr-network
+
+  # Filebeat for Log Shipping
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:8.11.0
+    container_name: ocr-filebeat
+    restart: unless-stopped
+    user: root
+    volumes:
+      - ./config/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - ./logs:/app/logs:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      - ELASTICSEARCH_HOST=elasticsearch:9200
+      - KIBANA_HOST=kibana:5601
+    depends_on:
+      - elasticsearch
+    networks:
+      - ocr-network
+
+  # Redis Commander for Redis UI
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: ocr-redis-commander
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    environment:
+      - REDIS_HOSTS=local:redis:6379
+    depends_on:
+      - redis
+    networks:
+      - ocr-network
+
+  # Model Training Service (Optional)
+  model-trainer:
+    build:
+      context: .
+      dockerfile: Dockerfile.trainer
+    container_name: ocr-model-trainer
+    restart: "no"
+    environment:
+      - CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0}
+      - MODEL_OUTPUT_PATH=/models/custom
+    volumes:
+      - ./models:/models
+      - ./training-data:/training-data
+      - model_training_cache:/tmp/training_cache
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+        limits:
+          memory: 12G
+          cpus: '6'
+    profiles:
+      - training
+    networks:
+      - ocr-network
+
+  # Jupyter Lab for Development
+  jupyter:
+    build:
+      context: .
+      dockerfile: Dockerfile.jupyter
+    container_name: ocr-jupyter
+    restart: unless-stopped
+    ports:
+      - "8888:8888"
+    environment:
+      - JUPYTER_ENABLE_LAB=yes
+      - JUPYTER_TOKEN=${JUPYTER_TOKEN:-ocr-dev}
+    volumes:
+      - ./notebooks:/home/jovyan/work
+      - ./models:/home/jovyan/models
+      - ./app:/home/jovyan/app
+      - ./data:/home/jovyan/data
+    profiles:
+      - development
+    networks:
+      - ocr-network
+
+  # MinIO for Model Storage
+  minio:
+    image: minio/minio:latest
+    container_name: ocr-minio
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER:-admin}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-admin123}
+    volumes:
+      - minio_data:/data
+      - ./config/minio:/etc/config:ro
+    command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    networks:
+      - ocr-network
+
+  # S3 Sync for Model Backup
+  s3-sync:
+    image: amazon/aws-cli:latest
+    container_name: ocr-s3-sync
+    restart: "no"
+    environment:
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION:-us-east-1}
+    volumes:
+      - ./models:/models:ro
+      - ./config/s3-sync.sh:/s3-sync.sh:ro
+    command: >
+      sh -c "
+        chmod +x /s3-sync.sh &&
+        while true; do
+          sleep 86400 &&
+          /s3-sync.sh
+        done
+      "
+    profiles:
+      - backup
+    networks:
+      - ocr-network
+
+networks:
+  ocr-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+
+volumes:
+  redis_data:
+    driver: local
+  prometheus_data:
+    driver: local
+  grafana_data:
+    driver: local
+  elasticsearch_data:
+    driver: local
+  ocr_cache:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=1g
+  model_training_cache:
+    driver: local
+  minio_data:
+    driver: local
